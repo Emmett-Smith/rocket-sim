@@ -34,6 +34,8 @@ export interface DescentRequest {
   thrustNow?: number;
   glideslope: number; // rad above horizontal
   wind: (alt: number) => Vec3;
+  /** sideways acceleration seen but not explained by the model, and the dynamic pressure it was seen at */
+  unexplained?: { acc: Vec3; qbar: number };
 }
 
 export interface Plan {
@@ -54,6 +56,8 @@ export interface Plan {
   gap: number;
   /** largest relative gap between σ and ‖u‖: zero when the relaxation is lossless */
   slack: number;
+  /** which way the next replan should nudge the arrival time */
+  nudge: number;
 }
 
 const LU = 100;
@@ -145,7 +149,8 @@ const solveFixed = (q: DescentRequest, tf: number, ref: Reference, n: number, to
     const { base, qbar, into } = split;
     const kappa = split.slope / uRef;
     const g = gravity(pm);
-    const acc = scale(add(base, g), 1 / G0);
+    const extra = q.unexplained ? scale(q.unexplained.acc, clamp(qbar / Math.max(q.unexplained.qbar, 500), 0, 1.3)) : ([0, 0, 0] as Vec3);
+    const acc = scale(add(add(base, extra), g), 1 / G0);
     const U = iu(k), X = ix(k + 1), P = k > 0 ? ix(k) : -1;
 
     // Exact double-integrator dynamics for a thrust held over the interval. Lift from leaning is
@@ -190,7 +195,9 @@ const solveFixed = (q: DescentRequest, tf: number, ref: Reference, n: number, to
     const wq = clamp(qbar / 5000, 0, 1);
     const axis = unit(addScaled(scale(into, wq), [0, 0, 1], 1 - wq + 1e-3));
     const last = k >= n - 2;
-    const lim = last ? 0.06 : q.maxTilt * clamp(12_000 / Math.max(qbar, 1), 0.45, 1);
+    // Where lift nearly cancels thrust (κ near 1) leaning does little and the sign is uncertain,
+    // so stay close to the wind there and steer before or after.
+    const lim = last ? 0.06 : q.maxTilt * clamp(12_000 / Math.max(qbar, 1), 0.45, 1) * clamp(1.6 * Math.abs(1 - kappa), 0.1, 1);
     const ax: Vec3 = last ? [0, 0, 1] : axis;
     const e1 = unit(cross(ax, [0, 1, 0])), e2 = cross(ax, e1);
     const sl = Math.sin(lim);
@@ -243,7 +250,7 @@ const solveFixed = (q: DescentRequest, tf: number, ref: Reference, n: number, to
   const x = res.x;
   const plan: Plan & { ref: Reference; cost: number } = {
     t0: 0, tf, dt, n, pos: [[...q.pos]], vel: [[...q.vel]], u: [], aero: [], mass: [m0],
-    missDistance: Math.hypot(x[ie], x[ie + 1]) * LU, fuel: 0, iterations: res.iterations, gap: res.gap, slack: 0,
+    missDistance: Math.hypot(x[ie], x[ie + 1]) * LU, fuel: 0, iterations: res.iterations, gap: res.gap, slack: 0, nudge: 1,
     ref, cost: res.objective,
   };
   for (let k = 0; k < n; k++) {
@@ -263,7 +270,7 @@ const solveFixed = (q: DescentRequest, tf: number, ref: Reference, n: number, to
 };
 
 /** Solve for a given flight time, refreshing the aerodynamic forces `passes` times. */
-export const planForTime = (q: DescentRequest, tf: number, passes = 3, n = NODES, warm?: Reference | null, tol = 1e-6): (Plan & { cost: number }) | null => {
+export const planForTime = (q: DescentRequest, tf: number, passes = 3, n = NODES, warm?: Reference | null, tol = 1e-5): (Plan & { cost: number }) | null => {
   let ref = warm ?? straightReference(q, tf, n);
   let out: ReturnType<typeof solveFixed> = null;
   for (let i = 0; i < passes; i++) {
@@ -306,7 +313,8 @@ export const planDescent = (q: DescentRequest, tGuess: number, prev?: { plan: Pl
     // A loose relaxation means the time is too short for the thrust floor: not flyable as planned
     if (r && r.slack < 0.03 && (!best || r.cost < best.cost)) best = r;
   };
-  for (const s of warm ? [1, 0.97, 1.03] : [0.8, 0.9, 1, 1.12, 1.3]) tryTime(tGuess * s);
+  // Alternating the nudge halves the work, and the optimum moves slowly between replans
+  for (const s of warm ? [1, prev!.plan.nudge > 0 ? 0.97 : 1.03] : [0.8, 0.9, 1, 1.12, 1.3]) tryTime(tGuess * s);
   if (warm && !best) for (const s of [1.08, 1.16, 1.28, 0.9]) { tryTime(tGuess * s); if (best) break; }
   if (!warm && best) {
     for (const w of [0.05, 0.025]) {
@@ -315,6 +323,7 @@ export const planDescent = (q: DescentRequest, tGuess: number, prev?: { plan: Pl
       tryTime(c * (1 + w));
     }
   }
+  if (best) (best as Plan).nudge = prev && prev.plan.nudge > 0 ? -1 : 1;
   return best;
 };
 

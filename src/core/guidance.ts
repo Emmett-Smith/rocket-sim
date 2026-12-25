@@ -165,6 +165,8 @@ export class Guidance {
   private legs = false;
   private contactSince = -1;
   private rising = 0;
+  private lastVel: { t: number; v: Vec3 } | null = null;
+  private push: Vec3 = [0, 0, 0];
 
   constructor(prof: MissionProfile) {
     this.prof = prof;
@@ -242,6 +244,7 @@ export class Guidance {
             this.phase = "landing burn";
             this.plan = null;
             this.lastPlan = -10;
+            this.lastVel = null;
             this.say(g.t, `Landing burn: ${n === 1 ? "one engine" : "two engines"} at ${Math.round(alt)} m, ${speed.toFixed(0)} m/s`);
           }
         }
@@ -354,7 +357,7 @@ export class Guidance {
           pos: g.pos, vel: g.vel, mass: g.mass, cg: g.cg, target,
           targetVel: [g.targetVel[0], g.targetVel[1], -1.6 + 0.6 * g.targetVel[2]],
           engines: n, throttle: [0.43, 0.86], thrustScale: g.thrustScale, lateReserve: 0.08, smoothing: 0.8, thrustNow: norm(g.thrustAcc) / G0,
-          maxTilt: 16 * DEG, glideslope: 70 * DEG, wind: g.forecast,
+          maxTilt: 16 * DEG, glideslope: 70 * DEG, wind: g.forecast, unexplained: { acc: this.push, qbar },
       } satisfies DescentRequest;
       const prev = this.plan && left > 1 ? { plan: this.plan, elapsed: since } : null;
       // If no plan keeps the usual margin, try again with everything the engine has
@@ -368,6 +371,22 @@ export class Guidance {
       } else this.planFailures++;
     }
 
+    /* Learn the sideways push the model doesn't predict, mostly wind that isn't as forecast */
+    const h = altitudeOf(g.pos);
+    const wNow = g.forecast(h);
+    const into = unit(scale(rel, -1));
+    const accNow = norm(g.thrustAcc);
+    const split = aeroSplit(h, g.vel, Math.max(accNow, 5) * g.mass, g.mass, wNow, g.cg);
+    if (this.lastVel) {
+      const seen = sub(scale(sub(g.vel, this.lastVel.v), 1 / (g.t - this.lastVel.t)), gravity(g.pos));
+      const nose = qRot(g.q, [0, 0, 1]);
+      const lean = sub(nose, scale(into, dot(nose, into)));
+      const model = add(add(g.thrustAcc, split.base), scale(lean, -split.slope));
+      const k = 0.1 / 1.2;
+      for (let i = 0; i < 2; i++) this.push[i] += k * (clamp(seen[i] - model[i], -6, 6) - this.push[i]);
+    }
+    this.lastVel = { t: g.t, v: [...g.vel] };
+
     let a: Vec3; // wanted acceleration from thrust, before undoing body lift
     let tgo: number;
     let plannedU: Vec3 = [0, 0, 0];
@@ -380,7 +399,9 @@ export class Guidance {
       plannedU = s.u;
       tgo = p.tf - (g.t - p.t0);
       const dr = sub(s.pos, g.pos), dv = sub(s.vel, g.vel);
-      const kp = 0.35, kd = 1.15;
+      // Close in, arriving without sideways speed matters more than arriving on the mark
+      const near = clamp(1 - alt / 120, 0, 1);
+      const kp = 0.35 - 0.2 * near, kd = 1.15 + 0.5 * near;
       a = add(s.u, [kp * dr[0] + kd * dv[0], kp * dr[1] + kd * dv[1], 0.9 * dr[2] + 1.8 * dv[2]]);
     } else {
       // Past the plan, or never had one: constant-deceleration stop, and null the sideways drift
@@ -398,17 +419,16 @@ export class Guidance {
     }
 
     // Undo the lift that leaning makes: only (1 - κ) of the sideways thrust survives it.
-    const into = unit(scale(rel, -1));
     const uz = Math.max(a[2], 4);
     const feedback = sub(a, plannedU);
-    const kappa = aeroSplit(altitudeOf(g.pos), g.vel, g.mass * uz, g.mass, g.forecast(altitudeOf(g.pos)), g.cg).slope / Math.max(uz, 5);
-    const gain = clamp((1 - kappa) / Math.max((1 - kappa) ** 2, 0.09), -1.5, 2.2);
+    const kappa = split.slope / Math.max(uz, 5);
+    const gain = clamp((1 - kappa) / Math.max((1 - kappa) ** 2, 0.25), -1.2, 2);
     const fbLat = sub(feedback, scale(into, dot(feedback, into)));
     const fbAx = scale(into, dot(feedback, into));
     let u = add(plannedU, add(fbAx, scale(fbLat, gain)));
 
     // Near the ground stay upright whatever the position error
-    const maxLean = alt < 12 ? 3 * DEG : alt < 60 ? 7 * DEG : 18 * DEG;
+    const maxLean = alt < 8 ? 4 * DEG : alt < 60 ? 9 * DEG : 18 * DEG;
     const lateral = Math.hypot(u[0], u[1]);
     const cap = Math.max(u[2], 6) * Math.tan(maxLean + (qbar > 3000 ? Math.acos(clamp(into[2], -1, 1)) : 0));
     if (lateral > cap) u = [(u[0] * cap) / lateral, (u[1] * cap) / lateral, u[2]];

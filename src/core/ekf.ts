@@ -1,4 +1,4 @@
-import { add, addScaled, cross, matVec, qExp, qMul, qNormalize, qRot, qToMat, scale, sub, type Quat, type Vec3 } from "./math.ts";
+import { add, addScaled, cross, matVec, qExp, qMul, qNormalize, qRot, qToMat, scale, sub, type Mat3, type Quat, type Vec3 } from "./math.ts";
 import { earthRate, gravity } from "./environment.ts";
 import { SENSOR, type GpsSample, type ImuSample } from "./sensors.ts";
 import { VEHICLE } from "./vehicle.ts";
@@ -42,6 +42,8 @@ export class Ekf {
   private Om: Vec3;
   gpsInfo: UpdateInfo = { nis: 0, dof: 6, accepted: true };
   radarInfo: UpdateInfo = { nis: 0, dof: 1, accepted: true };
+  private span = 0;
+  private odd = false;
   private gpsRejects = 0;
   private radarRejects = 0;
 
@@ -57,7 +59,7 @@ export class Ekf {
 
   /** Strapdown mechanisation plus covariance propagation P ← ΦPΦᵀ + Q. */
   predict(imu: ImuSample, dt: number): void {
-    const x = this.x, S = SENSOR;
+    const x = this.x;
     const w = sub(imu.gyro, x.bg);
     const f = sub(imu.acc, x.ba);
     const wRel = sub(w, matVecT(qToMat(x.q), this.Om));
@@ -70,6 +72,15 @@ export class Ekf {
     x.omega = w;
     x.acc = f;
 
+    // The covariance changes slowly, so carry it forward every other sample over both
+    this.span += dt;
+    if ((this.odd = !this.odd)) return;
+    this.propagate(R, f, w, this.span);
+    this.span = 0;
+  }
+
+  private propagate(R: Mat3, f: Vec3, w: Vec3, dt: number): void {
+    const S = SENSOR;
     // Φ = I + F·dt, stored as its off-diagonal non-zeros
     const phiG = Math.exp(-dt / S.gpsWanderTau);
     const rows: [number, number, number][] = [];

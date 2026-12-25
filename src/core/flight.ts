@@ -340,7 +340,7 @@ export class Flight {
     const rel = norm(sub(this.s.vel, this.wind));
     this.wind = add(add(meanWind(this.sc.wind, h), this.turb.step(DT, rel, h)), gustsAt(this.gusts, this.t));
     const before = this.s;
-    const sub_ = near && this.act.legs > 0.95 ? 10 : 1;
+    const sub_ = near && this.act.legs > 0.95 ? 5 : 1;
     let s = this.s;
     for (let i = 0; i < sub_; i++) {
       const deck = i ? this.site.at(this.t + (i * DT) / sub_) : this.deck;

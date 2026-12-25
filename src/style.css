@@ -40,11 +40,12 @@ html, body { margin: 0; height: 100%; background: var(--paper); overflow: hidden
 
 /* Controls */
 #side { background: var(--paper); border-left: 1px solid var(--grid); padding: 14px 16px; overflow-y: auto; grid-row: 1 / span 2; grid-column: 2; }
-#side h2 { font-size: 14px; margin: 18px 0 7px; }
+#side h2 { font-size: 14px; margin: 16px 0 7px; }
+#side .pick + .pick, #side .check + .pick { margin-top: 7px; }
 #side h2 + p { margin: -3px 0 8px; color: var(--ink-soft); }
 nav { display: flex; gap: 14px; border-bottom: 1px solid var(--grid); margin: 0 -16px 0; padding: 0 16px 9px; }
 nav button { all: unset; cursor: pointer; padding: 2px 0; color: var(--ink-soft); }
-nav button[aria-current="page"] { color: var(--ink); font-weight: 700; box-shadow: 0 11px 0 -8px var(--ink); }
+nav button[aria-current="page"] { color: var(--ink); font-weight: 700; text-decoration: underline; text-underline-offset: 6px; text-decoration-thickness: 2px; }
 button, select, input { font: inherit; color: inherit; }
 .btn { background: var(--ink); color: var(--paper); border: 1px solid var(--ink); border-radius: 3px; padding: 7px 13px; cursor: pointer; }
 .btn.quiet { background: transparent; color: var(--ink); border-color: var(--ink-soft); }
@@ -57,21 +58,21 @@ button, select, input { font: inherit; color: inherit; }
 .pick button { flex: 1; border: 0; background: transparent; padding: 5px 4px; cursor: pointer; border-left: 1px solid var(--grid); white-space: nowrap; }
 .pick button:first-child { border-left: 0; }
 .pick button[aria-pressed="true"] { background: var(--ink); color: var(--paper); }
-.faults { display: grid; gap: 5px; }
-.faults button { display: grid; grid-template-columns: 12px 1fr auto; align-items: center; gap: 9px; text-align: left; background: transparent; border: 1px solid var(--grid); border-radius: 3px; padding: 6px 9px; cursor: pointer; }
+.faults { display: grid; gap: 5px; grid-template-columns: 1fr 1fr; }
+.faults button { display: grid; grid-template-columns: 10px 1fr; align-items: center; gap: 7px; text-align: left; background: transparent; border: 1px solid var(--grid); border-radius: 3px; padding: 6px 7px; cursor: pointer; white-space: nowrap; }
 .faults button:hover { background: var(--paper-deep); border-color: var(--ink-soft); }
 .faults i { width: 10px; height: 10px; border-radius: 50%; border: 1.5px solid var(--ink-soft); }
 .faults button.on i { background: var(--red); border-color: var(--red); }
 .faults button.on { border-color: var(--red); }
-.faults small { color: var(--ink-soft); font-size: 11.5px; }
 .faults button:disabled { opacity: .5; cursor: default; }
-.row { display: grid; grid-template-columns: 1fr auto; gap: 2px 8px; margin: 9px 0; }
+.row { display: grid; grid-template-columns: 1fr auto; gap: 1px 8px; margin: 7px 0; align-items: center; }
 .row output { font-weight: 700; }
 .row input[type="range"] { grid-column: 1 / -1; width: 100%; accent-color: var(--ink); margin: 0; }
 .row input[type="number"], .row select { width: 88px; background: #f4f6f0; border: 1px solid var(--ink-soft); border-radius: 3px; padding: 3px 6px; }
 .check { display: flex; gap: 8px; align-items: center; margin: 9px 0; }
 .check input { accent-color: var(--ink); width: 15px; height: 15px; margin: 0; }
-.pair { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.link { all: unset; cursor: pointer; text-decoration: underline; text-underline-offset: 2px; }
+.link:focus-visible { outline: 2px solid var(--blue); }
 
 /* The chart recorder */
 #strip { background: var(--paper); border-top: 1px solid var(--grid); min-width: 0; }

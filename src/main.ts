@@ -254,15 +254,15 @@ const renderBar = () => {
 
 /* ---------- side panel ---------- */
 
-const FAULTS: { kind: FailureKind; name: string; note: string }[] = [
-  { kind: "engineOut", name: "Kill an engine", note: "" },
-  { kind: "thrustLoss", name: "Cut thrust to 75%", note: "" },
-  { kind: "gimbalStuck", name: "Jam the gimbal", note: "" },
-  { kind: "finsStuck", name: "Freeze the grid fins", note: "" },
-  { kind: "gpsLoss", name: "Lose GPS", note: "on/off" },
-  { kind: "radarLoss", name: "Lose radar height", note: "on/off" },
-  { kind: "imuFault", name: "Corrupt the IMU", note: "on/off" },
-  { kind: "windShear", name: "Hit it with wind shear", note: "again" },
+const FAULTS: { kind: FailureKind; name: string; hint: string }[] = [
+  { kind: "engineOut", name: "Kill an engine", hint: "Stops the engine that's burning, or the centre one if none is" },
+  { kind: "thrustLoss", name: "Weak thrust", hint: "Every engine drops to 75% of what it's asked for" },
+  { kind: "gimbalStuck", name: "Jam the gimbal", hint: "The burning engine can no longer swivel" },
+  { kind: "finsStuck", name: "Freeze the fins", hint: "Grid fins stay wherever they are now" },
+  { kind: "gpsLoss", name: "Lose GPS", hint: "Click again to bring it back" },
+  { kind: "radarLoss", name: "Lose the radar", hint: "Click again to bring it back" },
+  { kind: "imuFault", name: "Corrupt the IMU", hint: "Gyro bias jumps and noise grows 25 times. Click again to fix it" },
+  { kind: "windShear", name: "Wind shear", hint: "A sudden gust from a random side" },
 ];
 const SENSOR_FAULT = new Set<FailureKind>(["gpsLoss", "radarLoss", "imuFault"]);
 const syncBroken = () => {
@@ -310,22 +310,22 @@ const renderSide = () => {
   if (page === "fly") {
     side.innerHTML = `${nav}
       <h2>Break something</h2><p>Then see if it still lands.</p>
-      <div class="faults" id="faults">${FAULTS.map((f) => `<button data-k="${f.kind}"><i></i><span>${f.name}</span><small>${f.note}</small></button>`).join("")}</div>
-      <h2>Playback</h2>
-      ${picker("speed", "Speed", [["auto", "Auto"], ["0.25", "¼×"], ["1", "1×"], ["4", "4×"]], String(speed))}
-      <h2>Camera</h2>
-      ${picker("cam", "Camera", [["director", "Auto"], ["chase", "Chase"], ["tracker", "Ground"], ["onboard", "On board"]], view.mode)}
-      <label class="check"><input type="checkbox" id="guide" ${view.showGuidance ? "checked" : ""}>Show plan, forces and position error</label>
-      ${picker("light", "Light", [["dusk", "Low sun"], ["day", "Midday"], ["night", "Night"]], light)}
+      <div class="faults" id="faults">${FAULTS.map((f) => `<button data-k="${f.kind}" title="${f.hint}"><i></i><span>${f.name}</span></button>`).join("")}</div>
       <h2>Next flight</h2>
       ${picker("site", "Landing on", [["pad", "Land"], ["ship", "Drone ship"]], scenario.site)}
       ${slider("wind", "Surface wind", 0, 20, 1, scenario.wind.surfaceSpeed, "m/s")}
       ${slider("jet", "Jet stream", 0, 80, 5, Math.round(scenario.wind.jetSpeed / 5) * 5, "m/s")}
       ${scenario.site === "ship" ? slider("sea", "Sea state", 0, 3, 0.5, scenario.seaState, "×") : ""}
       <div class="row"><label for="seed">Flight number</label><input type="number" id="seed" min="1" value="${scenario.seed}"></div>
-      <div class="pair"><button class="btn" id="go">Fly it</button><button class="btn quiet" id="pause">Pause</button></div>`;
+      <button class="btn wide" id="go">Fly it</button>
+      <h2>Playback and camera</h2>
+      ${picker("speed", "Speed", [["auto", "Auto"], ["0.25", "¼×"], ["1", "1×"], ["4", "4×"], ["pause", "Pause"]], paused ? "pause" : String(speed))}
+      ${picker("cam", "Camera", [["director", "Auto"], ["chase", "Chase"], ["tracker", "Ground"], ["onboard", "On board"]], view.mode)}
+      <label class="check"><input type="checkbox" id="guide" ${view.showGuidance ? "checked" : ""}>Show plan and forces</label>
+      ${picker("light", "Light", [["dusk", "Low sun"], ["day", "Midday"], ["night", "Night"]], light)}
+`;
     side.querySelectorAll<HTMLButtonElement>("#faults button").forEach((b) => { b.onclick = () => trip(b.dataset.k as FailureKind); });
-    onPick("speed", (v) => { speed = v === "auto" ? "auto" : +v; });
+    onPick("speed", (v) => { paused = v === "pause"; if (!paused) speed = v === "auto" ? "auto" : +v; });
     onPick("cam", (v) => { view.mode = v as CameraMode; });
     onPick("light", (v) => { light = v as Light; view.setLight(light); });
     onPick("site", (v) => { scenario = { ...scenario, site: v as "pad" | "ship" }; preset = []; launch(); });
@@ -335,7 +335,6 @@ const renderSide = () => {
     $<HTMLInputElement>("#guide").onchange = (e) => { view.showGuidance = (e.target as HTMLInputElement).checked; };
     $<HTMLInputElement>("#seed").onchange = (e) => { scenario = { ...scenario, seed: Math.max(1, Math.round(+(e.target as HTMLInputElement).value) || 1) }; };
     $("#go").onclick = () => { preset = []; launch(); };
-    $("#pause").onclick = () => togglePause();
     renderFaults();
   } else if (page === "mc") {
     side.innerHTML = `${nav}
@@ -380,7 +379,7 @@ const show = (p: typeof page) => {
   renderSide();
   fit();
 };
-const togglePause = () => { paused = !paused; const b = document.querySelector("#pause"); if (b) b.textContent = paused ? "Resume" : "Pause"; };
+const togglePause = () => { paused = !paused; renderSide(); };
 window.addEventListener("keydown", (e: KeyboardEvent) => {
   if (e.target instanceof HTMLInputElement || e.target instanceof HTMLSelectElement || page !== "fly") return;
   if (e.key === " ") { e.preventDefault(); togglePause(); }

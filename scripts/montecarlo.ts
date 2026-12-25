@@ -1,5 +1,5 @@
 /**
- * Monte Carlo from the command line, on few low-priority workers.
+ * Monte Carlo from the command line, on one low-priority worker by default.
  *   npm run mc -- --n 500 --site pad --workers 2 --out public/mc-pad.json
  *   --failure engineOut --failAlt 3000     inject a failure at a height
  *   --start 1                              first seed
@@ -11,7 +11,7 @@ import { DEFAULT_MC, mcRun, summarize, type McConfig, type McRow } from "../src/
 
 if (isMainThread) {
   const arg = (k: string, d: string) => { const i = process.argv.indexOf("--" + k); return i > 0 ? process.argv[i + 1] : d; };
-  const n = +arg("n", "100"), start = +arg("start", "1"), workers = +arg("workers", "2");
+  const n = +arg("n", "100"), start = +arg("start", "1"), workers = +arg("workers", "1");
   const fk = arg("failure", "");
   const cfg: McConfig = {
     ...DEFAULT_MC, site: arg("site", "pad") as McConfig["site"], seaState: +arg("sea", "1"), dispersion: +arg("disp", "1"),

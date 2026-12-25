@@ -267,9 +267,9 @@ export const buildPad = (): THREE.Group => {
   for (let i = 0; i < 4; i++) {
     const a = (i * Math.PI) / 2 + Math.PI / 4;
     const mast = new THREE.Mesh(cylZ(0.25, 0.6, 30, 8), steel);
-    mast.position.set(105 * Math.cos(a), 105 * Math.sin(a), 15); mast.castShadow = true;
+    mast.position.set(150 * Math.cos(a), 150 * Math.sin(a), 15); mast.castShadow = true;
     const head = new THREE.Mesh(new THREE.BoxGeometry(0.4, 4, 1.6), lamp);
-    head.position.set(104.6 * Math.cos(a), 104.6 * Math.sin(a), 30); head.rotation.z = a;
+    head.position.set(149.6 * Math.cos(a), 149.6 * Math.sin(a), 30); head.rotation.z = a;
     g.add(mast, head);
   }
   // Scrub, for a sense of speed near the ground

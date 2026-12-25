@@ -187,7 +187,7 @@ export class View {
       look = base.clone().addScaledVector(up, 6).addScaledVector(side, 3.2);
       fov = 74;
     } else if (this.shot === "tracker") {
-      const spot = this.site === "ship" ? new THREE.Vector3(150, -120, 10) : new THREE.Vector3(118, -150, 3.2);
+      const spot = this.site === "ship" ? new THREE.Vector3(150, -120, 10) : new THREE.Vector3(34, -178, 3.2);
       eye = spot;
       const near = THREE.MathUtils.clamp(1 - f.alt / 300, 0, 1);
       look = mid.clone().lerp(new THREE.Vector3(mid.x, mid.y, Math.max(mid.z * 0.8, 20)), near * 0.35);

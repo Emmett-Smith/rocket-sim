@@ -72,7 +72,7 @@ export class Controller {
       return Math.sign(err) * Math.min(kp * Math.abs(err), brake, max);
     };
     const strong = clamp((latAuth / I[0] - 0.05) / 0.15, 0, 1);
-    const kp = 0.45 + 0.75 * strong, kr = 1.1 + 1.9 * strong;
+    const kp = 0.45 + 0.95 * strong, kr = 1.1 + 2.4 * strong;
     // Pitch and yaw as one rotation, so the nose takes the short way round
     const lat = Math.hypot(e[0], e[1]);
     const wl = rateFor(lat, latAuth, I[0], kp, 0.09 + 0.16 * strong);
@@ -106,12 +106,11 @@ export class Controller {
     const applied: Vec3 = [0, 0, 0];
     let rest: Vec3 = [...M];
 
-    // Engines first for pitch and yaw. Stuck ones push where they push; the free ones make up the rest.
+    // Engines first for pitch and yaw; fins pick up whatever the gimbals can't reach. Stuck ones push where they push; the free ones make up the rest.
     const gimbal: [Vec2, Vec2, Vec2] = [[0, 0], [0, 0], [0, 0]];
     const L = mp.cg;
     if (free > 1e4) {
-      const share = gimLat / (gimLat + 0.6 * finLat + 1);
-      const Mx = rest[0] * share, My = rest[1] * share;
+      const Mx = rest[0], My = rest[1];
       let Fy = Mx / L, Fx = -My / L;
       for (let i = 0; i < 3; i++) if (!c.gimbalOk[i]) {
         Fx -= c.thrust[i] * c.gimbalMeasured[i][0];

@@ -139,6 +139,8 @@ export class Flight {
   private gimCmd: [Vec2, Vec2, Vec2] = [[0, 0], [0, 0], [0, 0]];
   private rcsCmd: Vec3 = [0, 0, 0];
   private stackedLegs = 0;
+  private levelModel = 0;
+  private gimbalModel: [Vec2, Vec2, Vec2] = [[0, 0], [0, 0], [0, 0]];
   private deckReport: { pos: Vec3; vel: Vec3 } = { pos: [0, 0, 0], vel: [0, 0, 0] };
 
   constructor(sc: Scenario) {
@@ -170,7 +172,7 @@ export class Flight {
     const ship = sc.site === "ship";
     const v0: Vec3 = ship ? [1500, 60, -980] : [330, -45, -860];
     const h0 = ship ? 70_000 : 66_000;
-    const prop0 = ship ? 32_500 : 25_500;
+    const prop0 = ship ? 32_500 : 21_500;
     const start = nominalStart(sc.site, h0, v0, prop0);
     const pos = add(start, [rng.gauss(250 * d), rng.gauss(250 * d), rng.gauss(150 * d)]);
     const vel = add(v0, rng.gauss3(4 * d));
@@ -302,7 +304,7 @@ export class Flight {
       const contacts = this.loads.legForce.filter((f) => f > 2e4).length;
       const input: GuidanceInput = {
         t: this.t, pos: nav.pos, vel: nav.vel, q: nav.q, cg: nav.cg, mass: this.massEst, prop: this.propEst,
-        thrustScale: this.thrustScale, engineOk: this.engineOk, gimbalOk: this.gimbalOk,
+        thrustScale: this.thrustScale, thrustAcc: scale(qRot(nav.q, [0, 0, this.loads.thrustTotal]), 1 / this.massEst), engineOk: this.engineOk, gimbalOk: this.gimbalOk,
         lit: this.act.level.map((l) => l > 0.3) as [boolean, boolean, boolean],
         target: add(this.deckReport.pos, [0, 0, this.ekf.x.surfaceErr]), targetVel: this.deckReport.vel,
         footContacts: contacts, forecast: this.forecast,
@@ -399,9 +401,14 @@ export class Flight {
       if (this.cmd.engines[i] && this.engineTimer[i] + (this.dead[i] ? 9 : 0) > V.startDelay + 0.6 && a.level[i] < 0.25) {
         if ((this.engineBad[i] += DT) > 0.15 && this.engineOk[i]) { this.engineOk[i] = false; this.say("Flight computer: engine failure detected"); }
       } else this.engineBad[i] = 0;
-      const ge = Math.hypot(this.gimCmd[i][0] - a.gimbal[i][0], this.gimCmd[i][1] - a.gimbal[i][1]);
-      if (a.level[i] > 0.2 && ge > 0.8 * DEG) {
-        if ((this.gimbalBad[i] += DT) > 0.35 && this.gimbalOk[i]) { this.gimbalOk[i] = false; this.say("Flight computer: gimbal not responding"); }
+      // Compare the gimbal with a model of a healthy one, so ordinary slewing isn't mistaken for a fault
+      for (let k = 0; k < 2; k++) {
+        const m = this.gimbalModel[i];
+        m[k] = clamp(m[k] + clamp((this.gimCmd[i][k] - m[k]) / V.gimbalLag, -V.gimbalRate, V.gimbalRate) * DT, -V.gimbalMax, V.gimbalMax);
+      }
+      const ge = Math.hypot(this.gimbalModel[i][0] - a.gimbal[i][0], this.gimbalModel[i][1] - a.gimbal[i][1]);
+      if (a.level[i] > 0.2 && ge > 0.6 * DEG) {
+        if ((this.gimbalBad[i] += DT) > 0.2 && this.gimbalOk[i]) { this.gimbalOk[i] = false; this.say("Flight computer: gimbal not responding"); }
       } else this.gimbalBad[i] = 0;
     }
     if (!this.finsStuck) for (let i = 0; i < 4; i++) {
@@ -437,11 +444,12 @@ export class Flight {
     const nav = this.navCg();
     const air = standardAtmosphere(altitudeOf(nav.pos));
     // Commanded, not measured, chamber level: a weak engine must show up as a low ratio
+    this.levelModel += (this.cmd.throttle - this.levelModel) * (1 - Math.exp(-DT / VEHICLE.engineLag));
     let T = 0, steady = true;
     for (let i = 0; i < 3; i++) {
       if (!this.cmd.engines[i] || !this.engineOk[i]) continue;
       if (this.engineTimer[i] < this.startDelay + 1) steady = false;
-      T += engineThrust(this.cmd.throttle, air.p);
+      T += engineThrust(this.levelModel, air.p);
     }
     if (T < 1e5 || !steady) return;
     const axis = qRot(nav.q, [0, 0, 1]);
@@ -477,6 +485,7 @@ export class Flight {
       const v = sub(add(this.s.vel, qRot(this.s.q, foot)), sf.vel);
       this.contact = { vz: v[2], vh: Math.hypot(v[0], v[1]), tilt, t: this.t };
       this.say(`Touchdown at ${Math.abs(v[2]).toFixed(1)} m/s`, "info");
+      if (this.sc.site === "ship" && !sf.onDeck) return this.end("missed the deck", `Came down in the water, ${Math.hypot(base[0] - this.deck.pos[0], base[1] - this.deck.pos[1]).toFixed(0)} m from the ship's centre`);
     }
     const speed = Math.abs(this.contact?.vz ?? this.s.vel[2]);
     const fin = this.s.prop <= 0 ? " with the tanks dry" : "";

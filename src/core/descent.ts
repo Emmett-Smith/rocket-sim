@@ -17,6 +17,7 @@ export interface DescentRequest {
   pos: Vec3;
   vel: Vec3;
   mass: number;
+  cg: number;
   target: Vec3;
   targetVel: Vec3;
   /** engines burning, and the throttle band the plan may use (inside the real band, to keep margin) */
@@ -24,11 +25,13 @@ export interface DescentRequest {
   throttle: [number, number];
   /** thrust actually delivered per unit commanded, as the flight computer estimates it */
   thrustScale: number;
-  /** current thrust acceleration, to keep the first command close to what the vehicle is doing */
-  u0?: Vec3;
   /** throttle held back over the last third of the burn */
   lateReserve: number;
   maxTilt: number; // rad
+  /** cost of changing thrust, in g-seconds per g */
+  smoothing: number;
+  /** thrust acceleration being delivered now, g */
+  thrustNow?: number;
   glideslope: number; // rad above horizontal
   wind: (alt: number) => Vec3;
 }
@@ -57,7 +60,7 @@ const LU = 100;
 const TU = Math.sqrt(LU / G0);
 const VU = LU / TU;
 
-export const NODES = 24;
+export const NODES = 18;
 
 /** Aerodynamic acceleration the flight computer expects, using nominal coefficients. */
 export const expectedAero = (pos: Vec3, vel: Vec3, axis: Vec3, thrust: number, mass: number, wind: Vec3, legs = 0): Vec3 => {
@@ -70,19 +73,22 @@ export const expectedAero = (pos: Vec3, vel: Vec3, axis: Vec3, thrust: number, m
 /**
  * The same force split for the planner: what the air does with the booster pointed straight into
  * it, plus the sideways push per radian of lean. That push opposes the lean, and at high dynamic
- * pressure it beats the sideways part of the thrust, so steering reverses sign.
+ * pressure it beats the sideways part of the thrust, so steering reverses sign. Holding the lean
+ * against the booster's own weathercock stability costs gimbal, and that side force adds to it.
  */
-const aeroSplit = (alt: number, vel: Vec3, thrust: number, mass: number, wind: Vec3): { base: Vec3; slope: number; into: Vec3; qbar: number } => {
+export const aeroSplit = (alt: number, vel: Vec3, thrust: number, mass: number, wind: Vec3, cg: number): { base: Vec3; slope: number; into: Vec3; qbar: number } => {
   const rel = sub(vel, wind);
   const speed = norm(rel);
   const air = standardAtmosphere(alt);
   const into = unit(scale(rel, -1));
   const probe = 0.07;
-  const f0 = aero([0, 0, -speed], [0, 0, 0], air, 15, [0, 0, 0, 0], 0, thrust, 1, 1).force;
-  const f1 = aero([-speed * Math.sin(probe), 0, -speed * Math.cos(probe)], [0, 0, 0], air, 15, [0, 0, 0, 0], 0, thrust, 1, 1).force;
+  const f0 = aero([0, 0, -speed], [0, 0, 0], air, cg, [0, 0, 0, 0], 0, thrust, 1, 1).force;
+  const a1 = aero([-speed * Math.sin(probe), 0, -speed * Math.cos(probe)], [0, 0, 0], air, cg, [0, 0, 0, 0], 0, thrust, 1, 1);
+  const f1 = a1.force;
   // Work across the airflow, so the extra drag of leaning isn't counted as lift
   const lift = f1[0] * Math.cos(probe) - f1[2] * Math.sin(probe);
-  return { base: scale(into, f0[2] / mass), slope: lift / probe / mass, into, qbar: 0.5 * air.rho * speed * speed };
+  const trim = a1.moment[1] / cg;
+  return { base: scale(into, f0[2] / mass), slope: (lift + trim) / probe / mass, into, qbar: 0.5 * air.rho * speed * speed };
 };
 
 interface Reference { pos: Vec3[]; vel: Vec3[]; u: Vec3[]; mass: number[] }
@@ -108,11 +114,11 @@ const straightReference = (q: DescentRequest, tf: number, n: number): Reference 
 const solveFixed = (q: DescentRequest, tf: number, ref: Reference, n: number, tol: number): (Plan & { ref: Reference; cost: number }) | null => {
   const dt = tf / n;
   const h = dt / TU;
-  // Per stage: thrust acceleration (3), its bound σ, lean slack, then the state it leads to (7)
-  const nv = 12 * n + 3;
-  const iu = (k: number) => 12 * k;
-  const ix = (k: number) => 12 * (k - 1) + 5; // node k ≥ 1
-  const ie = 12 * n;
+  // Per stage: thrust acceleration (3), its bound σ, lean slack, throttle change, then the state it leads to (7)
+  const nv = 13 * n + 3;
+  const iu = (k: number) => 13 * k;
+  const ix = (k: number) => 13 * (k - 1) + 6; // node k ≥ 1
+  const ie = 13 * n;
 
   const c = new Float64Array(nv);
   const eq: Socp["eq"] = [];
@@ -135,7 +141,7 @@ const solveFixed = (q: DescentRequest, tf: number, ref: Reference, n: number, to
     const air = standardAtmosphere(alt);
     const wind = q.wind(alt);
     const uRef = norm(ref.u[k]);
-    const split = aeroSplit(alt, vm, uRef * mk, mk, wind);
+    const split = aeroSplit(alt, vm, uRef * mk, mk, wind, q.cg);
     const { base, qbar, into } = split;
     const kappa = split.slope / uRef;
     const g = gravity(pm);
@@ -193,13 +199,25 @@ const solveFixed = (q: DescentRequest, tf: number, ref: Reference, n: number, to
     cone([U + 4], [[-1]], [0]);
     c[U + 4] = 4 * h;
     // Turn rate: the thrust vector may only swing as fast as the airframe can
-    const swing = (0.16 * dt * norm(ref.u[k])) / G0 + 0.25 * dt;
+    const swing = (0.09 * dt * norm(ref.u[k])) / G0 + 0.3 * dt;
     if (P >= 0) {
       const V = iu(k - 1);
       cone([V, V + 1, V + 2, U, U + 1, U + 2], [[0, 0, 0, 0, 0, 0], [1, 0, 0, -1, 0, 0], [0, 1, 0, 0, -1, 0], [0, 0, 1, 0, 0, -1]], [swing, 0, 0, 0]);
     }
     // Glide slope at the interior nodes
     if (k < n - 1) cone([X, X + 1, X + 2], [[0, 0, -1 / gs], [-1, 0, 0], [0, -1, 0]], [0.02, 0, 0]);
+    // Fuel alone gives a floor-then-full burn with nothing in hand. Charging a little for every
+    // throttle change flattens it, which leaves room to correct in both directions.
+    if (P >= 0) {
+      const V = iu(k - 1);
+      cone([U + 3, V + 3, U + 5], [[1, -1, -1]], [0]);
+      cone([U + 3, V + 3, U + 5], [[-1, 1, -1]], [0]);
+    } else {
+      const now = q.thrustNow ?? norm(ref.u[0]) / G0;
+      cone([U + 3, U + 5], [[1, -1]], [now]);
+      cone([U + 3, U + 5], [[-1, -1]], [-now]);
+    }
+    c[U + 5] = q.smoothing;
     c[U + 3] = h;
   }
   // Touch down at the target; a miss is allowed but costs far more than any fuel it saves.
@@ -212,12 +230,12 @@ const solveFixed = (q: DescentRequest, tf: number, ref: Reference, n: number, to
   // Elimination order: controls, multipliers, then states, one stage at a time
   const order = new Int32Array(nv + eq.length);
   for (let k = 0; k < n; k++) {
-    for (let i = 0; i < 5; i++) order[iu(k) + i] = 19 * k + i;
-    for (let i = 0; i < 7; i++) order[nv + 7 * k + i] = 19 * k + 5 + i;
-    for (let i = 0; i < 7; i++) order[ix(k + 1) + i] = 19 * k + 12 + i;
+    for (let i = 0; i < 6; i++) order[iu(k) + i] = 20 * k + i;
+    for (let i = 0; i < 7; i++) order[nv + 7 * k + i] = 20 * k + 6 + i;
+    for (let i = 0; i < 7; i++) order[ix(k + 1) + i] = 20 * k + 13 + i;
   }
-  for (let i = 0; i < 6; i++) order[nv + 7 * n + i] = 19 * n + i;
-  for (let i = 0; i < 3; i++) order[ie + i] = 19 * n + 6 + i;
+  for (let i = 0; i < 6; i++) order[nv + 7 * n + i] = 20 * n + i;
+  for (let i = 0; i < 3; i++) order[ie + i] = 20 * n + 6 + i;
 
   const res = solveSocp({ n: nv, c, eq, cones, order }, { tol, maxIter: 30 });
   if (res.status === "failed") return null;
@@ -257,30 +275,44 @@ export const planForTime = (q: DescentRequest, tf: number, passes = 3, n = NODES
   return out;
 };
 
-/** Free final time: scan, then refine around the cheapest feasible flight time. */
-export const planDescent = (q: DescentRequest, tGuess: number, wide: boolean): Plan | null => {
+/** What's left of an earlier plan, stretched onto a new flight time. */
+const reuse = (p: Plan, elapsed: number, n: number): Reference => {
+  const ref: Reference = { pos: [], vel: [], u: [], mass: [] };
+  const left = p.tf - elapsed;
+  for (let k = 0; k <= n; k++) {
+    const t = elapsed + (left * k) / n;
+    const s = samplePlan(p, t);
+    ref.pos.push(s.pos);
+    ref.vel.push(s.vel);
+    ref.mass.push(p.mass[Math.min(p.n, Math.round(t / p.dt))]);
+    if (k < n) ref.u.push(samplePlan(p, t + left / n / 2).u);
+  }
+  return ref;
+};
+
+/**
+ * Free final time. The first call scans a range of flight times and refines around the cheapest;
+ * later calls start from the previous plan and only nudge its arrival time.
+ */
+export const planDescent = (q: DescentRequest, tGuess: number, prev?: { plan: Plan; elapsed: number } | null): Plan | null => {
   let best: (Plan & { cost: number }) | null = null;
-  const seen = new Map<string, number>();
-  const tryTime = (tf: number): number => {
-    const key = tf.toFixed(3);
-    if (seen.has(key)) return seen.get(key)!;
-    const r = tf > 0.8 ? planForTime(q, tf, wide ? 3 : 2) : null;
+  const seen = new Set<string>();
+  const warm = prev ? reuse(prev.plan, prev.elapsed, NODES) : null;
+  const tryTime = (tf: number): void => {
+    const key = tf.toFixed(2);
+    if (seen.has(key) || tf < 0.8) return;
+    seen.add(key);
+    const r = planForTime(q, tf, warm ? 1 : 2, NODES, warm);
     // A loose relaxation means the time is too short for the thrust floor: not flyable as planned
-    const cost = r && r.slack < 0.03 ? r.cost : Infinity;
-    seen.set(key, cost);
-    if (r && cost < Infinity && (!best || cost < best.cost)) best = r;
-    return cost;
+    if (r && r.slack < 0.03 && (!best || r.cost < best.cost)) best = r;
   };
-  const steps = wide ? [0.8, 0.9, 1, 1.12, 1.3] : [0.95, 1, 1.05];
-  for (const s of steps) tryTime(tGuess * s);
-  let centre: number = best ? (best as Plan).tf : 0;
-  if (centre) {
-    let w = (wide ? 0.05 : 0.025) * centre;
-    for (let i = 0; i < (wide ? 3 : 1); i++) {
-      tryTime(centre - w);
-      tryTime(centre + w);
-      centre = (best! as Plan).tf;
-      w /= 2;
+  for (const s of warm ? [1, 0.97, 1.03] : [0.8, 0.9, 1, 1.12, 1.3]) tryTime(tGuess * s);
+  if (warm && !best) for (const s of [1.08, 1.16, 1.28, 0.9]) { tryTime(tGuess * s); if (best) break; }
+  if (!warm && best) {
+    for (const w of [0.05, 0.025]) {
+      const c: number = (best as Plan).tf;
+      tryTime(c * (1 - w));
+      tryTime(c * (1 + w));
     }
   }
   return best;

@@ -2,7 +2,7 @@ import {
   add, addScaled, clamp, cross, DEG, dot, limitNorm, norm, scale, sub, unit, type Quat, type Vec3, qRot,
 } from "./math.ts";
 import { altitudeOf, earthRate, G0, gravity, standardAtmosphere, type SiteKind } from "./environment.ts";
-import { expectedAero, planDescent, samplePlan, type Plan } from "./descent.ts";
+import { aeroSplit, expectedAero, planDescent, samplePlan, type DescentRequest, type Plan } from "./descent.ts";
 import { ENGINE_POS, engineThrust, EXIT_AREA, MDOT_FULL, THRUST_VAC, VEHICLE } from "./vehicle.ts";
 
 export type Phase = "coast" | "entry burn" | "glide" | "landing burn" | "touchdown" | "shutdown";
@@ -16,8 +16,8 @@ export interface MissionProfile {
   landingThrottle: number;
 }
 export const PROFILES: Record<SiteKind, MissionProfile> = {
-  pad: { entryAlt: 52_000, entrySpeed: 520, landingThrottle: 0.76 },
-  ship: { entryAlt: 58_000, entrySpeed: 1050, landingThrottle: 0.76 },
+  pad: { entryAlt: 52_000, entrySpeed: 480, landingThrottle: 0.72 },
+  ship: { entryAlt: 58_000, entrySpeed: 1050, landingThrottle: 0.72 },
 };
 
 /** What guidance believes, all of it from the navigation filter and the vehicle's own reports. */
@@ -32,6 +32,8 @@ export interface GuidanceInput {
   cg: number;
   /** thrust-to-mass ratio actually being delivered over what was expected */
   thrustScale: number;
+  /** thrust acceleration being delivered now */
+  thrustAcc: Vec3;
   /** engines believed usable */
   engineOk: [boolean, boolean, boolean];
   gimbalOk: [boolean, boolean, boolean];
@@ -64,6 +66,8 @@ export interface Prediction {
 
 /** Earth rotation at the landing site; over a two-minute fall Coriolis moves the landing point by hundreds of metres. */
 const Om = earthRate(28.5 * DEG);
+/** Entry-burn throttle: full, until that would push past 5 g. */
+const entryThrottle = (mass: number, engines: number): number => clamp((5 * G0 * mass) / (Math.max(engines, 1) * THRUST_VAC), VEHICLE.minThrottle, 1);
 const FOOT_TO_ENGINE = -VEHICLE.footStation;
 
 /**
@@ -89,8 +93,9 @@ export const predict = (
     if (entry && alt < prof.entryAlt) {
       if (speed < prof.entrySpeed) entry = false;
       else {
-        T = opts.entryBurnEngines * engineThrust(1, air.p) * g.thrustScale;
-        mdot = opts.entryBurnEngines * MDOT_FULL;
+        const lvl = entryThrottle(m, opts.entryBurnEngines);
+        T = opts.entryBurnEngines * engineThrust(lvl, air.p) * g.thrustScale;
+        mdot = opts.entryBurnEngines * MDOT_FULL * lvl;
       }
     }
     if (burning) {
@@ -212,7 +217,7 @@ export class Guidance {
       case "entry burn": {
         axis = this.steered(into, 0.22);
         engines = this.entryEngines(g);
-        throttle = 1;
+        throttle = entryThrottle(g.mass, engines.filter(Boolean).length);
         const reserve = 5200;
         const none = !engines.some(Boolean);
         if (speed < this.prof.entrySpeed || g.prop < reserve || none || g.t - this.entryStart > 60) {
@@ -244,7 +249,10 @@ export class Guidance {
       }
       case "landing burn": {
         const want = this.chooseLandingSet(g);
-        if (want.some((e, i) => e !== this.landingSet[i])) {
+        // A stuck gimbal is only worth switching away from with height to spare; a dead engine always is
+        const mustSwitch = this.landingSet.some((e, i) => e && !g.engineOk[i]);
+        const canSwitch = () => predict(g, this.prof, { entryBurnEngines: 0, landingEngines: Math.max(1, want.filter(Boolean).length), igniteNow: true }).stopAlt > 30;
+        if (want.some((e, i) => e !== this.landingSet[i]) && (mustSwitch || canSwitch())) {
           this.landingSet = want;
           const n = want.filter(Boolean).length;
           if (n) {
@@ -342,15 +350,16 @@ export class Guidance {
       this.lastPlan = g.t;
       const guess = this.plan ? Math.max(left, 1) : Math.max(2 * alt / Math.max(-g.vel[2], 5), 2) * 0.95;
       const t0 = performance.now();
-      const plan = planDescent(
-        {
-          pos: g.pos, vel: g.vel, mass: g.mass, target,
+      const ask = {
+          pos: g.pos, vel: g.vel, mass: g.mass, cg: g.cg, target,
           targetVel: [g.targetVel[0], g.targetVel[1], -1.6 + 0.6 * g.targetVel[2]],
-          engines: n, throttle: [VEHICLE.minThrottle + 0.03, 0.92], thrustScale: g.thrustScale, lateReserve: 0.12,
+          engines: n, throttle: [0.43, 0.86], thrustScale: g.thrustScale, lateReserve: 0.08, smoothing: 0.8, thrustNow: norm(g.thrustAcc) / G0,
           maxTilt: 16 * DEG, glideslope: 70 * DEG, wind: g.forecast,
-        },
-        guess, !this.plan,
-      );
+      } satisfies DescentRequest;
+      const prev = this.plan && left > 1 ? { plan: this.plan, elapsed: since } : null;
+      // If no plan keeps the usual margin, try again with everything the engine has
+      const plan = planDescent({ ...ask, throttle: [0.43, 0.86], lateReserve: 0.08 }, guess, prev)
+        ?? planDescent({ ...ask, throttle: [0.4, 0.99], lateReserve: 0 }, guess, null);
       this.solveMs = performance.now() - t0;
       if (plan) {
         plan.t0 = g.t;
@@ -361,9 +370,14 @@ export class Guidance {
 
     let a: Vec3; // wanted acceleration from thrust, before undoing body lift
     let tgo: number;
+    let plannedU: Vec3 = [0, 0, 0];
     const p = this.plan;
     if (p && g.t - p.t0 < p.tf) {
       const s = samplePlan(p, g.t - p.t0);
+      // The airframe takes most of a second to swing, so ask for the thrust direction early
+      const ahead = samplePlan(p, g.t - p.t0 + 0.7).u;
+      s.u = [ahead[0], ahead[1], s.u[2]];
+      plannedU = s.u;
       tgo = p.tf - (g.t - p.t0);
       const dr = sub(s.pos, g.pos), dv = sub(s.vel, g.vel);
       const kp = 0.35, kd = 1.15;
@@ -386,13 +400,12 @@ export class Guidance {
     // Undo the lift that leaning makes: only (1 - κ) of the sideways thrust survives it.
     const into = unit(scale(rel, -1));
     const uz = Math.max(a[2], 4);
-    const feedback = p ? sub(a, samplePlan(p, g.t - p.t0).u) : a;
-    const plannedU = p && g.t - p.t0 < p.tf ? sub(a, feedback) : ([0, 0, 0] as Vec3);
-    const kappa = (qbar * VEHICLE.area * 4.4) / (g.mass * Math.max(uz, 5));
+    const feedback = sub(a, plannedU);
+    const kappa = aeroSplit(altitudeOf(g.pos), g.vel, g.mass * uz, g.mass, g.forecast(altitudeOf(g.pos)), g.cg).slope / Math.max(uz, 5);
     const gain = clamp((1 - kappa) / Math.max((1 - kappa) ** 2, 0.09), -1.5, 2.2);
     const fbLat = sub(feedback, scale(into, dot(feedback, into)));
     const fbAx = scale(into, dot(feedback, into));
-    let u = p ? add(plannedU, add(fbAx, scale(fbLat, gain))) : a;
+    let u = add(plannedU, add(fbAx, scale(fbLat, gain)));
 
     // Near the ground stay upright whatever the position error
     const maxLean = alt < 12 ? 3 * DEG : alt < 60 ? 7 * DEG : 18 * DEG;

@@ -459,7 +459,7 @@ export class Guidance {
       // Final seconds: stop chasing the mark and arrive without sideways speed, holding against the wind
       const fade = clamp(tgo / 2.5, 0, 1);
       const drift = limitNorm([0.3 * (target[0] - g.pos[0]), 0.3 * (target[1] - g.pos[1]), 0], 2.5 * fade);
-      for (let i = 0; i < 2; i++) a[i] = 0.95 * (g.targetVel[i] + drift[i] - g.vel[i]) - split.base[i] - this.push[i];
+      for (let i = 0; i < 2; i++) a[i] = 0.7 * (g.targetVel[i] + drift[i] - g.vel[i]) - split.base[i] - this.push[i];
       plannedU = [a[0], a[1], plannedU[2]];
     }
 

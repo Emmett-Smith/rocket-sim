@@ -87,7 +87,7 @@ export class Controller {
 
     /* disturbance observer */
     if (this.lastOmega && !c.grounded) {
-      const tau = 0.5;
+      const tau = 0.9;
       const k = dt / tau;
       for (let i = 0; i < 3; i++) {
         const seen = (I[i] * (c.omega[i] - this.lastOmega[i])) / dt - this.applied[i];

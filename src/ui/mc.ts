@@ -119,7 +119,7 @@ export class MonteCarlo {
     const body = q("#mcbody");
     if (!body.firstChild) body.innerHTML = `<h2>Touchdown speed, m/s</h2><canvas id="h1"></canvas><h2>Distance from centre, m</h2><canvas id="h2"></canvas><h2>How flights ended</h2><table id="ends"></table><div id="cases"></div>`;
     const ok = this.rows.filter((r) => r.success);
-    hist(q("#h1") as HTMLCanvasElement, ok.map((r) => -r.vz), 0, 7, 28, 6, "design limit");
+    hist(q("#h1") as HTMLCanvasElement, ok.map((r) => -r.vz), 0, 8, 32, 7, "legs give way about here");
     hist(q("#h2") as HTMLCanvasElement, ok.map((r) => Math.hypot(r.x, r.y)), 0, 30, 30, s.r95, "95% inside");
     q("#ends").innerHTML = Object.entries(s.causes).sort((a, b) => b[1] - a[1])
       .map(([k, n]) => `<tr><td>${ENDS[k] ?? k}</td><td>${n}</td><td>${pct(n / s.n)}</td></tr>`).join("");

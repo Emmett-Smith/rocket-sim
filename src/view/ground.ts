@@ -94,7 +94,7 @@ export class Ground {
           float shallow=ship<.5?exp(-max(coast(p),0.)/260.):0.; deep=mix(deep,vec3(.05,.16,.15)*(amb+sunCol*max(sun.z,.0)*2.),shallow*.7);
           vec3 w=mix(deep,refl,fr);
           float rough=mix(260.,24.,clamp(px*.02,0.,1.)); vec3 hv=normalize(v+sun); w+=sunCol*pow(max(dot(n,hv),0.),rough)*(rough*.035)*fr*22.*smoothstep(-.02,.05,sun.z);
-          float foam=smoothstep(.70,.80,vn(p*.12+time*.05)*vn(p*.031-time*.02)*1.7)*smoothstep(3.,.4,px)*.5; w=mix(w,vec3(.55)*(amb+sunCol*max(sun.z,0.)*2.),foam*.55);
+          float foam=smoothstep(.62,.80,vn(p*.33+time*.12)*(.4+.9*vn(p*.05-time*.03)))*smoothstep(1.2,.2,px)*.6*vn(p*1.3+time*.4); w=mix(w,vec3(.55)*(amb+sunCol*max(sun.z,0.)*2.),foam*.55);
           if(ship<.5){ float s=coast(p); float surf=smoothstep(26.,0.,abs(s-10.-8.*sin(time*.35+p.y*.02)))*smoothstep(.35,.6,vn(p*.08+time*.2)); w=mix(w,vec3(.8)*(amb+sunCol*max(sun.z,.0)*2.),surf*.7); }
           col=mix(col,w,sea);
         }

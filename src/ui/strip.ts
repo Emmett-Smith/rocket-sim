@@ -116,7 +116,8 @@ export class Strip {
     const g = canvas.getContext("2d")!;
     g.setTransform(dpr, 0, 0, dpr, 0, 0);
     if (cell.title.textContent !== ch.title) cell.title.textContent = ch.title;
-    const val = (ch.value ?? ch.series[ch.series.length - 1].get)(at) ?? 0;
+    let val = (ch.value ?? ch.series[ch.series.length - 1].get)(at) ?? 0;
+    if (Math.abs(val) < 0.5 * 10 ** -ch.digits) val = 0; // no "-0"
     cell.val.textContent = `${val.toLocaleString("en-US", { minimumFractionDigits: ch.digits, maximumFractionDigits: ch.digits })} ${ch.unit}`;
 
     let lo = Infinity, hi = -Infinity;

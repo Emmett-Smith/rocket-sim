@@ -40,7 +40,7 @@ void main(){
 }`;
 
 export const skyLookup = /* glsl */ `
-uniform sampler2D skyMap;
+uniform sampler2D skyMap; uniform vec3 sun;
 vec3 skyColor(vec3 d){
   float el=asin(clamp(d.z,-1.,1.)); float v=sign(el)*sqrt(abs(el)/1.5707963)*.5+.5;
   return texture2D(skyMap, vec2(atan(d.y,d.x)/6.2831853+.5, v)).rgb;
@@ -50,7 +50,7 @@ export class Sky {
   readonly target: THREE.WebGLRenderTarget;
   readonly sun = new THREE.Vector3();
   readonly mesh: THREE.Mesh;
-  readonly uniforms: { skyMap: { value: THREE.Texture }; sun: { value: THREE.Vector3 }; stars: { value: number } };
+  readonly uniforms: { skyMap: { value: THREE.Texture }; sun: { value: THREE.Vector3 }; stars: { value: number }; alt: { value: number } };
   private quad: THREE.Mesh<THREE.PlaneGeometry, THREE.ShaderMaterial>;
   private quadScene = new THREE.Scene();
   private quadCam = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1);
@@ -68,15 +68,15 @@ export class Sky {
     }));
     this.quad.frustumCulled = false;
     this.quadScene.add(this.quad);
-    this.uniforms = { skyMap: { value: this.target.texture }, sun: { value: this.sun }, stars: { value: 0 } };
+    this.uniforms = { skyMap: { value: this.target.texture }, sun: { value: this.sun }, stars: { value: 0 }, alt: { value: 0 } };
     this.mesh = new THREE.Mesh(new THREE.SphereGeometry(1, 48, 32), new THREE.ShaderMaterial({
       uniforms: this.uniforms, side: THREE.BackSide, depthWrite: false, depthTest: false,
       vertexShader: `varying vec3 vDir; void main(){ vDir=position; vec4 p=projectionMatrix*mat4(mat3(modelViewMatrix))*vec4(position*1000.,1.); gl_Position=p.xyww; }`,
-      fragmentShader: `precision highp float; varying vec3 vDir; uniform vec3 sun; uniform float stars; ${skyLookup}
+      fragmentShader: `precision highp float; varying vec3 vDir; uniform float stars, alt; ${skyLookup}
         float hash(vec3 p){ p=fract(p*.3183099+.1); p*=17.; return fract(p.x*p.y*p.z*(p.x+p.y+p.z)); }
         void main(){ vec3 d=normalize(vDir); vec3 c=skyColor(d); float m=dot(d,sun);
           float disc=smoothstep(.99994,.99998,m); vec3 tint=skyColor(sun); tint/=max(max(tint.r,tint.g),max(tint.b,1e-3));
-          c+=disc*tint*30.*step(0.,sun.z+.02); c+=tint*pow(max(m,0.),900.)*.6;
+          tint=mix(vec3(1.,.97,.92),tint,clamp(exp(-alt/9000.),0.,1.)); c+=disc*tint*30.*step(0.,sun.z+.02); c+=tint*(pow(max(m,0.),2500.)*.7+pow(max(m,0.),180.)*.10);
           if(stars>0.){ vec3 q=floor(d*190.); float h=hash(q); vec3 f=fract(d*190.)-.5; float s=step(.9965,h)*smoothstep(.22,.0,length(f)); c+=stars*s*fract(h*911.)*1.1*smoothstep(-.02,.1,d.z); }
           gl_FragColor=vec4(c,1.);
           #include <tonemapping_fragment>
@@ -104,6 +104,7 @@ export class Sky {
     this.dirty = false;
     this.lastAlt = k;
     this.quad.material.uniforms.alt.value = k;
+    this.uniforms.alt.value = k;
     const thin = Math.exp(-k / 9000);
     this.uniforms.stars.value = Math.max(0, 1 - this.day * (0.25 + 0.75 * Math.min(1, thin * 8)) * 1.0);
     const prev = renderer.getRenderTarget();

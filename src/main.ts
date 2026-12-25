@@ -121,7 +121,7 @@ const tick = (ts: number) => {
   last = ts;
   if (page !== "fly" || document.hidden) return;
   const f = sample(now);
-  if (!f) return;
+  if (!f) return ask(0.4); // the first step does a lot of setup and can use up its whole turn
   rate += (wantRate(f) - rate) * Math.min(1, dt * 3);
   const before = now;
   if (!paused) now = Math.min(now + dt * rate, head);

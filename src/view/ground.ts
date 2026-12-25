@@ -47,28 +47,30 @@ export class Ground {
       }`;
     const head = /* glsl */ `
       precision highp float; varying vec3 vW; varying vec3 vRel;
-      uniform vec3 eye, sun, sunCol; uniform float time, ship, seaZ; uniform vec4 flame;
+      uniform vec3 eye, origin, sunCol; uniform float time, ship, seaZ; uniform vec4 flame;
       #include <logdepthbuf_pars_fragment>
       ${skyLookup} ${noiseGlsl}
+      // The sky map already holds the light scattered in along any ray down to the ground
       vec3 haze(vec3 c, vec3 d, float dist, float zc){
-        float hTop=exp(-max(zc,0.)/7500.); float dz=max(zc,0.)/7500.;
-        float od=dist*7.5e-6*(dz>.02?(1.-exp(-dz))/dz:1.); // optical depth to the ground
-        vec3 T=exp(-od*vec3(1.,1.5,2.4)*1.15);
-        vec3 h=skyColor(normalize(vec3(d.xy,max(d.z,.015)*.3+.012)));
-        return c*T+h*(1.-T)*.9;
+        float dz=max(zc,1.)/7500.; float path=dist*(dz>.02?(1.-exp(-dz))/dz:1.);
+        vec3 T=exp(-path*(vec3(5.8e-6,13.5e-6,33.1e-6)+7e-6));
+        vec3 far=skyColor(d); vec3 flat_=skyColor(normalize(vec3(d.xy,.012)));
+        return c*T+mix(flat_*(1.-T),far,smoothstep(0.,.25,dz))*.72;
       }`;
     this.mesh = new THREE.Mesh(ringGeometry(150, 128), new THREE.ShaderMaterial({
       uniforms: this.u, vertexShader: vert("seaZ"),
       fragmentShader: /* glsl */ `${head}
       float coast(vec2 p){ return p.x-(720.+260.*sin(p.y*.00041+1.3)+90.*sin(p.y*.0017)+4000.*(fbm3(p*.00004+3.)-.5)*smoothstep(3000.,30000.,abs(p.y))); }
       vec3 landCol(vec2 p, float px){
-        float big=fbm(p*.00035), mid=fbm(p*.004), fine=px<6.?fbm3(p*.09):.5;
-        vec3 scrub=mix(vec3(.105,.125,.055),vec3(.19,.185,.10),mid); scrub=mix(scrub,vec3(.055,.085,.045),smoothstep(.45,.62,big));
-        scrub*=.72+.55*fine; scrub=mix(scrub,vec3(.30,.26,.18),smoothstep(.62,.75,mid)*.5);
-        float lag=smoothstep(.40,.375,fbm(p*.00016+9.)); lag*=smoothstep(900.,2200.,length(p));
-        vec3 c=mix(scrub,vec3(.03,.055,.06),lag);
+        float big=fbm(p*.00022), mid=px<140.?fbm(p*.004):.5, fine=px<6.?fbm3(p*.09):.5; mid=mix(mid,.5,smoothstep(40.,140.,px));
+        vec3 scrub=mix(vec3(.17,.205,.095),vec3(.27,.265,.15),smoothstep(.3,.7,mid)); scrub=mix(scrub,vec3(.095,.145,.075),smoothstep(.42,.60,big)*.8);
+        scrub*=.74+.52*fine; scrub=mix(scrub,vec3(.42,.37,.26),smoothstep(.62,.75,mid)*.5);
+        // Fields and lots, in blocks a few hundred metres across
+        vec2 cell=floor(p/vec2(420.,310.)); float lot=h2(cell); scrub*=mix(1.,.8+.45*lot,smoothstep(5000.,9000.,length(p))*.9);
+        float lag=smoothstep(.415,.385,fbm(p*.00013+9.)); lag*=smoothstep(1100.,2600.,length(p));
+        vec3 c=mix(scrub,vec3(.05,.095,.11),lag);
         // Mown apron round the pad, and the access road
-        float r=length(p); c=mix(vec3(.14,.155,.075)*(.75+.5*fine),c,smoothstep(150.,190.,r+20.*(mid-.5)));
+        float r=length(p); c=mix(vec3(.20,.225,.11)*(.75+.5*fine),c,smoothstep(150.,190.,r+20.*(mid-.5)));
         float road=smoothstep(6.,4.5,abs(p.y+18.*sin(p.x*.004)))*step(p.x,-40.)*step(-6000.,p.x); c=mix(c,vec3(.16,.155,.15),road*.9);
         float road2=smoothstep(5.,4.,abs(p.x+900.+30.*sin(p.y*.003)))*step(abs(p.y),9000.); c=mix(c,vec3(.17,.165,.155),road2*.8);
         return c;
@@ -79,7 +81,7 @@ export class Ground {
         float sea=1.; if(ship<.5) sea=smoothstep(-6.,3.,coast(p));
         vec3 col=vec3(0.);
         vec3 amb=skyColor(vec3(0.,0.,1.))*1.6+skyColor(normalize(vec3(-sun.y,sun.x,.35)))*.5;
-        if(sea<1.){ vec3 a=landCol(p,px); float b=coast(p); a=mix(a,vec3(.50,.44,.33),smoothstep(-60.,-30.,b));
+        if(sea<1.){ vec3 a=landCol(p,px); float b=coast(p); a=mix(a,vec3(.62,.55,.42),smoothstep(-60.,-30.,b));
           col=a*(sunCol*max(sun.z,0.)*3.4+amb); }
         if(sea>0.){
           // Swell and chop, faded out as they shrink below a pixel
@@ -111,7 +113,7 @@ export class Ground {
       void main(){
         #include <logdepthbuf_fragment>
         vec3 toEye=eye-vRel; float dist=length(toEye); vec3 v=toEye/dist; vec2 p=vW.xy+time*vec2(7.,3.);
-        float big=fbm3(p*.00009+5.); float d=fbm(p*.00052+vec2(big*1.5))+.35*(big-.5); float a=smoothstep(.56,.80,d);
+        float big=fbm3(p*.00009+5.); float d=fbm(p*.00052+vec2(big*1.5))+.35*(big-.5); float a=smoothstep(.50,.74,d);
         if(a<.004) discard;
         float lit=fbm(p*.00052+vec2(big*1.5)+sun.xy*.12); float sh=clamp(.55+1.9*(d-lit),.25,1.25);
         vec3 amb=skyColor(vec3(0.,0.,1.))*1.5+skyColor(normalize(vec3(sun.xy,.25)))*.35;

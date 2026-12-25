@@ -6,7 +6,7 @@
   "failure": null,
   "alt": null,
   "n": 200,
-  "landed": 191
+  "landed": 197
  },
  {
   "file": "ship.json",
@@ -15,7 +15,7 @@
   "failure": null,
   "alt": null,
   "n": 200,
-  "landed": 179
+  "landed": 191
  },
  {
   "file": "pad-engineOut-4000.json",
@@ -24,7 +24,7 @@
   "failure": "engineOut",
   "alt": 4000,
   "n": 40,
-  "landed": 19
+  "landed": 40
  },
  {
   "file": "pad-engineOut-1500.json",
@@ -33,7 +33,7 @@
   "failure": "engineOut",
   "alt": 1500,
   "n": 40,
-  "landed": 25
+  "landed": 32
  },
  {
   "file": "pad-thrustLoss-4000.json",
@@ -42,7 +42,7 @@
   "failure": "thrustLoss",
   "alt": 4000,
   "n": 40,
-  "landed": 1
+  "landed": 20
  },
  {
   "file": "pad-gimbalStuck-4000.json",
@@ -51,7 +51,7 @@
   "failure": "gimbalStuck",
   "alt": 4000,
   "n": 40,
-  "landed": 18
+  "landed": 40
  },
  {
   "file": "pad-finsStuck-12000.json",
@@ -60,7 +60,7 @@
   "failure": "finsStuck",
   "alt": 12000,
   "n": 40,
-  "landed": 36
+  "landed": 35
  },
  {
   "file": "pad-gpsLoss-20000.json",
@@ -69,7 +69,7 @@
   "failure": "gpsLoss",
   "alt": 20000,
   "n": 40,
-  "landed": 35
+  "landed": 36
  },
  {
   "file": "pad-radarLoss-4000.json",
@@ -78,7 +78,7 @@
   "failure": "radarLoss",
   "alt": 4000,
   "n": 40,
-  "landed": 37
+  "landed": 39
  },
  {
   "file": "pad-imuFault-8000.json",
@@ -87,7 +87,7 @@
   "failure": "imuFault",
   "alt": 8000,
   "n": 40,
-  "landed": 39
+  "landed": 40
  },
  {
   "file": "pad-windShear-1500.json",
@@ -96,6 +96,6 @@
   "failure": "windShear",
   "alt": 1500,
   "n": 40,
-  "landed": 34
+  "landed": 38
  }
 ]

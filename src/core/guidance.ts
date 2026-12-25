@@ -438,7 +438,7 @@ export class Guidance {
       const dr = sub(s.pos, g.pos), dv = sub(s.vel, g.vel);
       // Close in, arriving without sideways speed matters more than arriving on the mark
       const near = clamp(1 - alt / 120, 0, 1);
-      const kp = 0.35 - 0.2 * near, kd = 1.15 + 0.5 * near;
+      const kp = 0.14, kd = 0.7;
       a = add(s.u, [kp * dr[0] + kd * dv[0], kp * dr[1] + kd * dv[1], 0.9 * dr[2] + 1.8 * dv[2]]);
     } else {
       // Past the plan, or never had one: constant-deceleration stop, and null the sideways drift

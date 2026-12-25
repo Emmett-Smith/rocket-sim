@@ -16,6 +16,7 @@ export const ABOUT = `<article>
 <li>High up, it repeatedly simulates its own fall to predict where it will land, then leans the entry burn and the body's lift to move that point onto the target.</li>
 <li>For the landing burn it solves a fuel-optimal trajectory about once a second. The method is lossless convexification, published by Açıkmeşe, Blackmore and others, and the solver is a second-order cone interior-point method written for this project.</li>
 <li>At high speed, leaning the body makes lift that pushes the opposite way to the thrust, and it wins until roughly the last 500 metres. The planner models that, so it steers "backwards" early in the burn and normally after.</li>
+<li>If the landing engine dies, it switches to the outer pair and waits, because two engines stop it much faster. If one engine is too weak, it lights all three and drops back to one when it can.</li>
 <li>Attitude control shares torque between engine gimbals, grid fins and cold-gas jets, and learns steady disturbances such as an off-centre engine.</li>
 </ul>
 <h2>What isn't modelled</h2>

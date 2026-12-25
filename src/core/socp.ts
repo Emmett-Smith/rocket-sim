@@ -433,7 +433,6 @@ export const solveSocp = (p: Socp, opts: { maxIter?: number; tol?: number } = {}
     for (let r = 0; r < m; r++) y[r] += a * dy[r];
     for (let i = 0; i < mk; i++) { s[i] += a * ds[i]; z[i] += a * dz[i]; }
   }
-  if ((globalThis as any).DBG) console.log("socp", bestScore, best.gap, best.primalResidual, best.dualResidual, best.iterations);
   if (bestScore > 1e-4) best.status = "failed";
   return best;
 };

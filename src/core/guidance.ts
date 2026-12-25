@@ -384,7 +384,7 @@ export class Guidance {
     const target: Vec3 = [g.target[0], g.target[1], g.target[2] + footOffset - 0.1];
     const since = this.plan ? g.t - this.plan.t0 : 0;
     const left = this.plan ? this.plan.tf - since : 0;
-    const due = !this.plan || (g.t - this.lastPlan >= 1 && left > 2.2);
+    const due = (!this.plan && g.t - this.lastPlan >= 0.3) || (!!this.plan && g.t - this.lastPlan >= 1 && left > 2.2);
     if (due) {
       this.lastPlan = g.t;
       const guess = this.plan ? Math.max(left, 1) : Math.max(2 * alt / Math.max(-g.vel[2], 5), 2) * 0.95;
@@ -436,8 +436,6 @@ export class Guidance {
       plannedU = s.u;
       tgo = p.tf - (g.t - p.t0);
       const dr = sub(s.pos, g.pos), dv = sub(s.vel, g.vel);
-      // Close in, arriving without sideways speed matters more than arriving on the mark
-      const near = clamp(1 - alt / 120, 0, 1);
       const kp = 0.14, kd = 0.7;
       a = add(s.u, [kp * dr[0] + kd * dv[0], kp * dr[1] + kd * dv[1], 0.9 * dr[2] + 1.8 * dv[2]]);
     } else {

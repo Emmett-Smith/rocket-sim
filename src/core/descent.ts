@@ -319,6 +319,8 @@ export const planDescent = (q: DescentRequest, tGuess: number, prev?: { plan: Pl
   // Alternating the nudge halves the work, and the optimum moves slowly between replans
   for (const s of warm ? [1, prev!.plan.nudge > 0 ? 0.97 : 1.03] : [0.8, 0.9, 1, 1.12, 1.3]) tryTime(tGuess * s);
   if (warm && !best) for (const s of [1.08, 1.16, 1.28, 0.9]) { tryTime(tGuess * s); if (best) break; }
+  // With several engines at their floor only a narrow range of times works, so look between the steps
+  if (!warm && !best) for (const s of [1.06, 0.95, 1.18, 0.85, 1.24]) { tryTime(tGuess * s); if (best) break; }
   if (!warm && best) {
     for (const w of [0.05, 0.025]) {
       const c: number = (best as Plan).tf;

@@ -356,7 +356,7 @@ const renderSide = () => {
       mc.start({ ...form, failure: mcForm.failure ? { kind: mcForm.failure as FailureKind, alt: mcForm.alt } : null }, mcForm.n, mcForm.workers);
       renderSide();
     };
-  } else side.innerHTML = `${nav}<h2>Try this first</h2><p>Kill the engine at about 4 km up and watch it hand over to the outer pair.</p><p>Freeze the grid fins during the glide.</p><p>Lose GPS early, then watch the blue band widen under Estimation error.</p>`;
+  } else side.innerHTML = `${nav}<h2>Try this first</h2><p>Kill the engine at about 4 km up and watch it hand over to the outer pair.</p><p>Pick Weak thrust early in the landing burn. It often lights all three engines to save itself.</p><p>Lose GPS early, then watch the blue band widen under Estimation error.</p>`;
   side.querySelectorAll<HTMLButtonElement>("nav button").forEach((b) => { b.onclick = () => show(b.dataset.p as typeof page); });
 };
 mc.onChange = () => { const b = document.querySelector("#mgo"); if (b) b.textContent = mc.running ? `Stop (${mc.rows.length} flown)` : "Fly them"; };

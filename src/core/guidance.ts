@@ -17,7 +17,7 @@ export interface MissionProfile {
 }
 export const PROFILES: Record<SiteKind, MissionProfile> = {
   pad: { entryAlt: 52_000, entrySpeed: 480, landingThrottle: 0.72 },
-  ship: { entryAlt: 58_000, entrySpeed: 1050, landingThrottle: 0.72 },
+  ship: { entryAlt: 58_000, entrySpeed: 780, landingThrottle: 0.72 },
 };
 
 /** What guidance believes, all of it from the navigation filter and the vehicle's own reports. */
@@ -125,7 +125,7 @@ export const predict = (
     m -= mdot * dt;
     t += dt;
     if (path.length && i % 2 === 0) path.push([...p]);
-    if (!burning && opts.landing !== false && !entry && p[2] < 9000 + zEnd) {
+    if (!burning && opts.landing !== false && !entry && p[2] < 14_000 + zEnd) {
       // Light the engine when the remaining height is what the burn needs
       const need = burnHeight(v, m, opts.landingEngines, nominalLevel * g.thrustScale, p[2]);
       if (p[2] - zEnd < need) { burning = true; delay = 0; }
@@ -238,7 +238,7 @@ export class Guidance {
         axis = unit(add(into, lean));
         this.landingSet = this.chooseLandingSet(g);
         const n = this.landingSet.filter(Boolean).length;
-        if (alt < 9000 && n > 0) {
+        if (alt < 14_000 && n > 0) {
           const p = predict(g, this.prof, { entryBurnEngines: 0, landingEngines: n, igniteNow: true });
           if (p.stopAlt < 6 * n) {
             this.phase = "landing burn";
@@ -278,14 +278,14 @@ export class Guidance {
         axis = r.axis;
         throttle = r.throttle;
         this.tgo = r.tgo;
-        if (!this.legs && r.tgo < 6.5) {
+        if (!this.legs && (r.tgo < 7.5 || alt < 220)) {
           this.legs = true;
           this.say(g.t, "Legs down");
         }
         const vRel = g.vel[2] - g.targetVel[2];
         this.rising = vRel > 0.2 && alt < 25 ? this.rising + 1 : 0;
         if (g.footContacts >= 1 && this.contactSince < 0) this.contactSince = g.t;
-        if (g.footContacts >= 2 || (this.contactSince > 0 && g.t - this.contactSince > 0.12) || (this.rising > 5 && alt < 6)) {
+        if (g.footContacts >= 2 || (this.contactSince > 0 && g.t - this.contactSince > 0.12) || (this.rising > 5 && alt < 6) || (alt < 0.45 && vRel > -0.6)) {
           this.phase = "shutdown";
           this.say(g.t, "Engine cutoff");
           engines = [false, false, false];

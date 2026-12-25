@@ -304,7 +304,7 @@ export class Flight {
       const contacts = this.loads.legForce.filter((f) => f > 2e4).length;
       const input: GuidanceInput = {
         t: this.t, pos: nav.pos, vel: nav.vel, q: nav.q, cg: nav.cg, mass: this.massEst, prop: this.propEst,
-        thrustScale: this.thrustScale, thrustAcc: scale(qRot(nav.q, [0, 0, this.loads.thrustTotal]), 1 / this.massEst), engineOk: this.engineOk, gimbalOk: this.gimbalOk,
+        thrustScale: this.thrustScale, thrustAcc: scale(qRot(nav.q, [0, 0, 1]), (this.thrustScale * this.act.level.reduce((a, l) => a + engineThrust(l, air.p), 0)) / this.massEst), engineOk: this.engineOk, gimbalOk: this.gimbalOk,
         lit: this.act.level.map((l) => l > 0.3) as [boolean, boolean, boolean],
         target: add(this.deckReport.pos, [0, 0, this.ekf.x.surfaceErr]), targetVel: this.deckReport.vel,
         footContacts: contacts, forecast: this.forecast,

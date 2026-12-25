@@ -236,7 +236,13 @@ export class View {
     this.sunLight.position.copy(s).multiplyScalar(400);
     this.sunLight.color.copy(this.sky.sunColor);
     this.sunLight.intensity = 3.6;
-    this.sunLight.castShadow = f.alt < 260 && this.sky.day > 0.2;
+    if (this.sky.day < 0.2) {
+      // A high moon stands in for the sun
+      this.sunLight.position.set(-160, -260, 260);
+      this.sunLight.color.setRGB(0.62, 0.72, 1);
+      this.sunLight.intensity = 0.55;
+    }
+    this.sunLight.castShadow = f.alt < 260;
     // Follow the shadow along the ground so it meets the booster at touchdown
     if (this.sunLight.castShadow) {
       const down = Math.max(0, f.alt);
@@ -246,7 +252,7 @@ export class View {
       t.updateMatrixWorld();
     } else this.sunLight.target.position.set(0, 0, 0);
     const amb = this.ambientTint();
-    this.skyLight.color.setRGB(0.42 * this.sky.day + 0.05, 0.5 * this.sky.day + 0.055, 0.66 * this.sky.day + 0.08);
+    this.skyLight.color.setRGB(0.42 * this.sky.day + 0.07, 0.5 * this.sky.day + 0.09, 0.66 * this.sky.day + 0.14);
     this.skyLight.groundColor.setRGB(0.26 * this.sky.day + 0.02, 0.21 * this.sky.day + 0.02, 0.16 * this.sky.day + 0.02);
     this.skyLight.intensity = 1.9;
 
@@ -270,7 +276,7 @@ export class View {
       const over = f.pos;
       const wet = this.site === "ship" && (Math.abs(over[0] - f.deck.pos[0]) > 46 || Math.abs(over[1] - f.deck.pos[1]) > 27);
       const n = Math.min(14, Math.round((2 + 11 * near) * total * Math.min(1, dt * 60)));
-      this.particles.blast(new THREE.Vector3(over[0], over[1], surf), 0.35 + 0.65 * near, wet || this.site === "ship", amb, n, 3 + 5 * near);
+      this.particles.blast(new THREE.Vector3(over[0], over[1], surf), 0.35 + 0.65 * near, wet || this.site === "ship", amb.clone().add(new THREE.Color(0.55, 0.3, 0.13).multiplyScalar(near * total)), n, 3 + 5 * near);
     }
     if (simDt && lit && alt < 14_000) {
       this.smokeClock += simDt * 16 * Math.min(1, total);

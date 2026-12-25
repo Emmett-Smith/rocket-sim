@@ -36,7 +36,9 @@ void main(){
   // Rows are packed toward the horizon, where the colour changes fastest
   float v=vUv.y*2.-1.; float el=sign(v)*v*v*PI/2.; float az=(vUv.x-.5)*2.*PI;
   vec3 d=vec3(cos(el)*cos(az),cos(el)*sin(az),sin(el));
-  gl_FragColor=vec4(scatter(d),1.);
+  // Moonlit air, so night isn't a black hole
+  float n=smoothstep(.05,-.10,sun.z)*exp(-alt/12000.); vec3 moon=mix(vec3(.050,.066,.105),vec3(.014,.021,.044),smoothstep(-.02,.55,abs(d.z)))*(d.z<0.?.35:1.);
+  gl_FragColor=vec4(scatter(d)+n*moon,1.);
 }`;
 
 export const skyLookup = /* glsl */ `

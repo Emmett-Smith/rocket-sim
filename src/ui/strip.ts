@@ -52,12 +52,12 @@ export const TABS: Tab[] = [
   },
   {
     name: "Engines and steering",
-    key: [{ label: "Centre engine, or the total", color: C.ink, kind: "line" }, { label: "Outer pair, or second axis", color: C.blue, kind: "line" }],
+    key: [{ label: "Centre engine, 1st axis", color: C.ink, kind: "line" }, { label: "Outer pair, 2nd axis", color: C.blue, kind: "line" }],
     channels: [
       { title: "Throttle", unit: "%", digits: 0, include: [0, 100], series: [{ get: (f) => 100 * Math.max(f.level[1], f.level[2]), color: C.blue, width: 2 }, { get: (f) => 100 * f.level[0], color: C.ink, width: 2 }], value: (f) => 100 * Math.max(...f.level) },
       { title: "Gimbal", unit: "°", digits: 1, include: [-7, 7], series: [{ get: (f) => f.gimbal[f.level[0] > 0.03 ? 0 : 1][1] / DEG, color: C.blue }, { get: (f) => f.gimbal[f.level[0] > 0.03 ? 0 : 1][0] / DEG, color: C.ink }] },
       { title: "Grid fins", unit: "°", digits: 1, include: [-10, 10], series: [{ get: (f) => f.fins[1] / DEG, color: C.blue }, { get: (f) => f.fins[0] / DEG, color: C.ink }] },
-      { title: "Air pressure on the base", unit: "kPa", digits: 1, include: [0], series: [{ get: (f) => f.qbar / 1000, color: C.ink, width: 2 }] },
+      { title: "Air pressure", unit: "kPa", digits: 1, include: [0], series: [{ get: (f) => f.qbar / 1000, color: C.ink, width: 2 }] },
       { title: "Felt acceleration", unit: "g", digits: 1, include: [0], series: [{ get: (f) => f.gload, color: C.ink, width: 2 }] },
     ],
   },

@@ -305,9 +305,12 @@ export const planDescent = (q: DescentRequest, tGuess: number, prev?: { plan: Pl
   let best: (Plan & { cost: number }) | null = null;
   const seen = new Set<string>();
   const warm = prev ? reuse(prev.plan, prev.elapsed, NODES) : null;
+  // Constant braking takes 2h/v. Much longer than that means stopping early and hanging in the air,
+  // which this vehicle can't do.
+  const longest = (2.6 * Math.max(q.pos[2] - q.target[2], 0)) / Math.max(-q.vel[2], 1) + 0.6;
   const tryTime = (tf: number): void => {
     const key = tf.toFixed(2);
-    if (seen.has(key) || tf < 0.8) return;
+    if (seen.has(key) || tf < 0.8 || tf > longest) return;
     seen.add(key);
     const r = planForTime(q, tf, warm ? 1 : 2, NODES, warm);
     // A loose relaxation means the time is too short for the thrust floor: not flyable as planned

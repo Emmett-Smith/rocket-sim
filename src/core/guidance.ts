@@ -165,6 +165,12 @@ export class Guidance {
   private legs = false;
   private contactSince = -1;
   private rising = 0;
+  private lastStep = 0;
+  private dt = 0.1;
+  /** engines with thrust at the last step, plans failed in a row, and whether extra engines were called */
+  private burning = 0;
+  private failStreak = 0;
+  private boosted = false;
   private lastVel: { t: number; v: Vec3 } | null = null;
   private push: Vec3 = [0, 0, 0];
 
@@ -190,7 +196,32 @@ export class Guidance {
     return [false, l, !l && r];
   }
 
+  /**
+   * If one engine can't stop the booster even flat out, light the others; once the extra thrust has
+   * done its job and would stop the fall too high, go back to the centre engine.
+   */
+  private boost(g: GuidanceInput, litN: number, n: number, alt: number, pAmb: number): void {
+    const v = -g.vel[2];
+    const spare = g.engineOk.filter(Boolean).length > n;
+    if (n === 1 && spare && !this.boosted && alt > 120 && this.failStreak >= 2) {
+      this.boosted = true;
+      this.failStreak = 0;
+      this.landingSet = [g.engineOk[0], g.engineOk[1], g.engineOk[2]];
+      this.say(g.t, "One engine isn't enough: lighting the outer pair as well");
+    } else if (this.boosted && this.landingSet[0] && n === 3 && litN === 3) {
+      const one = (engineThrust(0.8, pAmb) * g.thrustScale) / g.mass - G0;
+      const need = one > 1 ? (v * v) / (2 * one) : Infinity;
+      if (need < alt * 0.93) {
+        this.landingSet = [true, false, false];
+        this.say(g.t, "Back to one engine");
+      }
+    }
+  }
+
   step(g: GuidanceInput): GuidanceCommand {
+    const dt = clamp(g.t - this.lastStep, 0.01, 0.1);
+    this.lastStep = g.t;
+    this.dt = dt;
     const alt = g.pos[2] - g.target[2] - FOOT_TO_ENGINE - g.cg; // feet above the surface
     const wind = g.forecast(altitudeOf(g.pos));
     const rel = sub(g.vel, wind);
@@ -251,7 +282,7 @@ export class Guidance {
         break;
       }
       case "landing burn": {
-        const want = this.chooseLandingSet(g);
+        const want = this.boosted && !this.landingSet.some((e, i) => e && !g.engineOk[i]) ? this.landingSet : this.chooseLandingSet(g);
         // A stuck gimbal is only worth switching away from with height to spare; a dead engine always is
         const mustSwitch = this.landingSet.some((e, i) => e && !g.engineOk[i]);
         const canSwitch = () => predict(g, this.prof, { entryBurnEngines: 0, landingEngines: Math.max(1, want.filter(Boolean).length), igniteNow: true }).stopAlt > 30;
@@ -270,11 +301,12 @@ export class Guidance {
         engines = [...this.landingSet];
         const n = Math.max(1, engines.filter(Boolean).length);
         const litN = engines.filter((e, i) => e && g.lit[i]).length;
-        if (litN < n) {
+        if (litN !== this.burning) { this.burning = litN; this.plan = null; this.lastPlan = -10; }
+        if (litN === 0) {
           throttle = this.prof.landingThrottle;
           break; // still spinning up: hold into the wind
         }
-        const r = this.descend(g, n, alt, rel, qbar, air.p);
+        const r = this.descend(g, litN, alt, rel, qbar, air.p);
         axis = r.axis;
         throttle = r.throttle;
         this.tgo = r.tgo;
@@ -282,10 +314,14 @@ export class Guidance {
           this.legs = true;
           this.say(g.t, "Legs down");
         }
+        this.boost(g, litN, n, alt, air.p);
         const vRel = g.vel[2] - g.targetVel[2];
-        this.rising = vRel > 0.2 && alt < 25 ? this.rising + 1 : 0;
+        this.rising = vRel > 0.2 && alt < 25 ? this.rising + dt : 0;
+        // Cut just before the engines would stop the fall, since even at the floor they'd lift it off again
+        const net = Math.max(norm(g.thrustAcc) - G0, 2);
+        const stopping = alt < 2.2 && -vRel / net < 0.17;
         if (g.footContacts >= 1 && this.contactSince < 0) this.contactSince = g.t;
-        if (g.footContacts >= 2 || (this.contactSince > 0 && g.t - this.contactSince > 0.12) || (this.rising > 5 && alt < 6) || (alt < 0.45 && vRel > -0.6)) {
+        if (g.footContacts >= 2 || (this.contactSince > 0 && g.t - this.contactSince > 0.12) || this.rising > 0.3 || stopping) {
           this.phase = "shutdown";
           this.say(g.t, "Engine cutoff");
           engines = [false, false, false];
@@ -368,7 +404,8 @@ export class Guidance {
         plan.t0 = g.t;
         this.plan = plan;
         this.planCount++;
-      } else this.planFailures++;
+        this.failStreak = 0;
+      } else { this.planFailures++; this.failStreak++; }
     }
 
     /* Learn the sideways push the model doesn't predict, mostly wind that isn't as forecast */
@@ -382,7 +419,7 @@ export class Guidance {
       const nose = qRot(g.q, [0, 0, 1]);
       const lean = sub(nose, scale(into, dot(nose, into)));
       const model = add(add(g.thrustAcc, split.base), scale(lean, -split.slope));
-      const k = 0.1 / 1.2;
+      const k = this.dt / 1.2;
       for (let i = 0; i < 2; i++) this.push[i] += k * (clamp(seen[i] - model[i], -6, 6) - this.push[i]);
     }
     this.lastVel = { t: g.t, v: [...g.vel] };
@@ -416,6 +453,14 @@ export class Guidance {
         G0 + stop,
       ];
       a = [clamp(a[0], -4, 4), clamp(a[1], -4, 4), a[2]];
+    }
+
+    if (alt < 150 && tgo < 3.6) {
+      // Final seconds: stop chasing the mark and arrive without sideways speed, holding against the wind
+      const fade = clamp(tgo / 2.5, 0, 1);
+      const drift = limitNorm([0.3 * (target[0] - g.pos[0]), 0.3 * (target[1] - g.pos[1]), 0], 2.5 * fade);
+      for (let i = 0; i < 2; i++) a[i] = 0.95 * (g.targetVel[i] + drift[i] - g.vel[i]) - split.base[i] - this.push[i];
+      plannedU = [a[0], a[1], plannedU[2]];
     }
 
     // Undo the lift that leaning makes: only (1 - κ) of the sideways thrust survives it.

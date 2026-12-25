@@ -163,7 +163,7 @@ export class MonteCarlo {
     }
     this.hits = [];
     const m = 12;
-    for (const r of this.rows) {
+    for (const r of [...this.rows].sort((a, b) => +b.success - +a.success)) { // losses on top
       const rx = X(r.x), ry = Y(r.y);
       const x = Math.min(W - m, Math.max(m, rx)), y = Math.min(H - m, Math.max(m, ry));
       this.hits.push({ x, y, row: r });

@@ -296,11 +296,11 @@ export class Flight {
       });
     }
 
-    /* flight computer: guidance 10 Hz, control 50 Hz */
+    /* flight computer: guidance 10 Hz, or 50 Hz close to the ground; control 50 Hz */
     const nav = this.navCg();
     const alt = altitudeOf(nav.pos);
     const air = standardAtmosphere(alt);
-    if (this.tick % 10 === 0) {
+    if (this.tick % (nav.pos[2] < 90 ? 2 : 10) === 0) {
       const contacts = this.loads.legForce.filter((f) => f > 2e4).length;
       const input: GuidanceInput = {
         t: this.t, pos: nav.pos, vel: nav.vel, q: nav.q, cg: nav.cg, mass: this.massEst, prop: this.propEst,

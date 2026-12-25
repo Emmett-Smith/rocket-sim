@@ -1,0 +1,32 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Rocket landing simulator</title>
+    <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><rect width='32' height='32' rx='6' fill='%23e9ede4'/><path d='M13 4h6v17h-6z' fill='%231d2a33'/><path d='M13 21l-7 7M19 21l7 7' stroke='%231d2a33' stroke-width='2.4'/><path d='M14 22h4l-2 7z' fill='%23c4392b'/></svg>" />
+  </head>
+  <body>
+    <div id="app">
+      <main id="stage">
+        <canvas id="view" aria-label="3D view of the booster. Drag to look around, scroll to zoom."></canvas>
+        <div id="readout">
+          <h1 id="phase">Loading</h1>
+          <dl id="numbers"></dl>
+        </div>
+        <ol id="log" aria-live="polite"></ol>
+        <div id="shot"></div>
+        <div id="verdict" hidden></div>
+        <section id="mc" hidden></section>
+        <section id="about" hidden></section>
+      </main>
+      <aside id="side"></aside>
+      <footer id="strip">
+        <div id="timeline"><canvas id="track" tabindex="0" role="slider" aria-label="Flight time"></canvas></div>
+        <div id="stripbar"></div>
+        <div id="charts"></div>
+      </footer>
+    </div>
+    <script type="module" src="/src/main.ts"></script>
+  </body>
+</html>

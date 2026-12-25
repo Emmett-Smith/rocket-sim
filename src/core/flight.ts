@@ -170,7 +170,7 @@ export class Flight {
     /* Entry state: falling back from a lofted trajectory. The nominal start is placed so that the
        nominal vehicle, flown by the onboard predictor, comes down on the target. */
     const ship = sc.site === "ship";
-    const v0: Vec3 = ship ? [1500, 60, -980] : [330, -45, -860];
+    const v0: Vec3 = ship ? [1500, 60, -980] : [-330, -45, -860];
     const h0 = ship ? 70_000 : 66_000;
     const prop0 = ship ? 32_500 : 21_500;
     const start = nominalStart(sc.site, h0, v0, prop0);

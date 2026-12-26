@@ -1,5 +1,7 @@
 # Rocket landing simulator
 
+**[Open it in your browser](https://emmett-smith.github.io/rocket-sim/)**. Nothing to install.
+
 A Falcon 9 class booster falls from 66 km and lands itself, on a pad or on a moving drone ship, in the browser.
 
 **Open it:** on a Mac, double-click `start.command`. Anywhere with Node 20.19 or newer, run `npm install && npm run dev` and go to http://localhost:5190.

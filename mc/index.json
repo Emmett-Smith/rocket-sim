@@ -1,0 +1,101 @@
+[
+ {
+  "file": "pad.json",
+  "label": "Nothing, on land",
+  "site": "pad",
+  "failure": null,
+  "alt": null,
+  "n": 200,
+  "landed": 197
+ },
+ {
+  "file": "ship.json",
+  "label": "Nothing, drone ship",
+  "site": "ship",
+  "failure": null,
+  "alt": null,
+  "n": 200,
+  "landed": 191
+ },
+ {
+  "file": "pad-engineOut-4000.json",
+  "label": "Engine out at 4 km",
+  "site": "pad",
+  "failure": "engineOut",
+  "alt": 4000,
+  "n": 40,
+  "landed": 40
+ },
+ {
+  "file": "pad-engineOut-1500.json",
+  "label": "Engine out at 1.5 km",
+  "site": "pad",
+  "failure": "engineOut",
+  "alt": 1500,
+  "n": 40,
+  "landed": 32
+ },
+ {
+  "file": "pad-thrustLoss-4000.json",
+  "label": "Thrust down to 75% at 4 km",
+  "site": "pad",
+  "failure": "thrustLoss",
+  "alt": 4000,
+  "n": 40,
+  "landed": 20
+ },
+ {
+  "file": "pad-gimbalStuck-4000.json",
+  "label": "Gimbal stuck at 4 km",
+  "site": "pad",
+  "failure": "gimbalStuck",
+  "alt": 4000,
+  "n": 40,
+  "landed": 40
+ },
+ {
+  "file": "pad-finsStuck-12000.json",
+  "label": "Fins frozen at 12 km",
+  "site": "pad",
+  "failure": "finsStuck",
+  "alt": 12000,
+  "n": 40,
+  "landed": 35
+ },
+ {
+  "file": "pad-gpsLoss-20000.json",
+  "label": "GPS lost at 20 km",
+  "site": "pad",
+  "failure": "gpsLoss",
+  "alt": 20000,
+  "n": 40,
+  "landed": 36
+ },
+ {
+  "file": "pad-radarLoss-4000.json",
+  "label": "Radar lost at 4 km",
+  "site": "pad",
+  "failure": "radarLoss",
+  "alt": 4000,
+  "n": 40,
+  "landed": 39
+ },
+ {
+  "file": "pad-imuFault-8000.json",
+  "label": "IMU fault at 8 km",
+  "site": "pad",
+  "failure": "imuFault",
+  "alt": 8000,
+  "n": 40,
+  "landed": 40
+ },
+ {
+  "file": "pad-windShear-1500.json",
+  "label": "Wind shear at 1.5 km",
+  "site": "pad",
+  "failure": "windShear",
+  "alt": 1500,
+  "n": 40,
+  "landed": 38
+ }
+]
